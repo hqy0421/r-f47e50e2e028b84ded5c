@@ -9,6 +9,7 @@ from zipfile import ZipFile
 from framecadence.exchange import decode_project, encode_project, load_project, read_reference
 from framecadence.mapping import Timeline, field_at
 from framecadence.pixels import HEADER, HEIGHT, WIDTH, raster, render
+from framecadence.project import Shot, put_shot, split_shot
 from framecadence.session import Session
 
 EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
@@ -124,3 +125,73 @@ class ConformTests(unittest.TestCase):
         self.assertEqual(self.session.cursor, 38)
         self.assertIs(self.session.project, self.project)
         self.assertEqual(decode_project(encode_project(self.project)), self.project)
+
+    def test_split_keeps_every_program_frame_on_the_same_source_address(self):
+        before = self.session.timeline
+        expected = [before.sample(frame) for frame in range(self.project.length)]
+        self.session.seek(23)
+        self.session.split_at_cursor()
+        after = self.session.timeline
+
+        self.assertEqual(after.cuts, (20, 23, 38, 54))
+        left, right = self.session.project.shot("crossing"), self.session.project.shot("crossing-split")
+        self.assertEqual((left.length, right.length, right.start),
+                         (3, 15, before.sample(23).cursor))
+        self.assertEqual(right.speed, left.speed)
+        self.assertEqual(self.session.cursor, 23)
+        self.assertEqual(self.session.sample.shot_id, "crossing-split")
+        self.assertEqual(self.session.sample.local, 0)
+        self.assertEqual(self.session.source_frame, expected[23].frame)
+
+        for frame, old in enumerate(expected):
+            new = after.sample(frame)
+            self.assertEqual((new.reel_id, new.cursor, new.frame, new.fields, new.seconds),
+                             (old.reel_id, old.cursor, old.frame, old.fields, old.seconds))
+            self.assertEqual(render(self.session.project, new), render(self.project, old))
+
+    def test_split_refused_on_first_frame_or_cut_leaves_workbook_intact(self):
+        timeline = self.session.timeline
+        self.session.seek(20)
+        with self.assertRaises(ValueError):
+            self.session.split_at_cursor()
+        self.assertEqual(self.session.cursor, 20)
+        self.assertIs(self.session.timeline, timeline)
+        self.assertEqual(self.session.project, self.project)
+
+        self.session.seek(54)
+        with self.assertRaises(ValueError):
+            self.session.split_at_cursor()
+        self.assertEqual(self.session.cursor, 54)
+        self.assertIs(self.session.timeline, timeline)
+        self.assertEqual(self.session.project, self.project)
+
+        with self.assertRaises(ValueError):
+            split_shot(self.project, "canopy", 0)
+        with self.assertRaises(ValueError):
+            split_shot(self.project, "canopy", 20)
+        with self.assertRaises(ValueError):
+            split_shot(self.project, "missing", 1)
+
+    def test_split_halves_are_independent_shots_with_unique_ids(self):
+        appended = Shot("canopy-split", "A", 10, 5, 1)
+        candidate = split_shot(self.project, "canopy", 8)
+        self.assertEqual(tuple(shot.id for shot in candidate.shots[:2]),
+                         ("canopy", "canopy-split"))
+        collision = put_shot(candidate, appended)
+        split_again = split_shot(collision, "canopy", 4)
+        self.assertEqual(tuple(shot.id for shot in split_again.shots[:3]),
+                         ("canopy", "canopy-split-2", "canopy-split"))
+
+        self.session.seek(23)
+        self.session.split_at_cursor()
+        right_id = self.session.sample.shot_id
+        right = self.session.project.shot(right_id)
+        slowed = self.session.project.shot("crossing")
+        self.session.write_shot(Shot(right_id, right.reel_id, right.start, right.length, F(1, 2)))
+        edited = self.session.timeline
+        original = Timeline(self.project)
+        self.assertEqual(edited.sample(23).cursor, original.sample(23).cursor)
+        self.assertNotEqual(edited.sample(24).cursor, original.sample(24).cursor)
+        for frame in range(20, 23):
+            self.assertEqual(edited.sample(frame).cursor, original.sample(frame).cursor)
+        self.assertEqual(self.session.project.shot("crossing"), slowed)

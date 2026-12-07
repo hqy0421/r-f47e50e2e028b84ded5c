@@ -82,3 +82,51 @@ class DesktopFlow(unittest.TestCase):
             self.assertEqual(bench.status.get(), "Reference digest verified.")
             self.assertTrue(any(window.winfo_viewable() for window in root.winfo_children()
                                 if isinstance(window, tk.Toplevel)))
+
+    def test_split_shot_from_selected_program_frame(self):
+        root = tk.Tk()
+        self.addCleanup(root.destroy)
+        bench = Workbench(root, Session(load_project(EXAMPLES / "station.json")))
+        root.update()
+
+        def invoke(text):
+            button = next(widget for widget in descendants(root)
+                          if widget.winfo_class() == "TButton" and widget.cget("text") == text)
+            button.invoke()
+            root.update()
+
+        def state(text):
+            return next(widget for widget in descendants(root)
+                        if widget.winfo_class() == "TButton" and widget.cget("text") == text).state()
+
+        bench.go_to.set("23")
+        invoke("Go")
+        self.assertEqual(bench.session.sample.local, 3)
+        invoke("Split shot at program frame")
+        self.assertEqual(bench.session.timeline.cuts, (20, 23, 38, 54))
+        self.assertEqual(bench.session.cursor, 23)
+        self.assertEqual(bench.go_to.get(), "23")
+        self.assertEqual(bench.session.sample.shot_id, "crossing-split")
+        self.assertEqual(bench.status.get(),
+                         "Shot split. Both halves keep the original source addresses and scan rows.")
+        self.assertEqual(str(bench.shot_form["id"].get()), "crossing-split")
+        self.assertEqual(bench.cuts.item("crossing", "values")[4], "5/4")
+        self.assertEqual(bench.cuts.item("crossing-split", "values")[4], "5/4")
+
+        # The right half is its own shot: editing it alone leaves the left half alone.
+        bench.shot_form["speed"].set("1/2")
+        invoke("Apply shot")
+        self.assertEqual(str(bench.session.project.shot("crossing-split").speed), "1/2")
+        self.assertEqual(str(bench.session.project.shot("crossing").speed), "5/4")
+
+        # The new cut now sits on the first frame of the split shot: split must be refused.
+        self.assertIn("disabled", state("Split shot at program frame"))
+        project_before = bench.session.project
+        cursor_before = bench.session.cursor
+        bench.split_button.invoke()
+        root.update()
+        self.assertIs(bench.session.project, project_before)
+        self.assertEqual(bench.session.cursor, cursor_before)
+        bench.go_to.set("24")
+        invoke("Go")
+        self.assertNotIn("disabled", state("Split shot at program frame"))

@@ -2,7 +2,7 @@
 
 from ..media.exchange import export_reference, load_project, save_project
 from ..conform.mapping import Timeline
-from ..conform.project import put_shot, roll_cut, update_reel, validate
+from ..conform.project import put_shot, roll_cut, split_shot, update_reel, validate
 
 
 class Session:
@@ -52,6 +52,16 @@ class Session:
         candidate = roll_cut(self.project, left_id, delta)
         start = self.timeline.by_shot[left_id]
         self._commit(candidate, start + candidate.shot(left_id).length)
+
+    def split_at_cursor(self):
+        """Split the shot under the cursor; the right half starts at this frame.
+
+        Splitting on the shot's first frame (or beyond its last) is refused, so
+        the working edit, the timeline and the current position stay untouched.
+        """
+        sample = self.sample
+        candidate = split_shot(self.project, sample.shot_id, sample.local)
+        self._commit(candidate, sample.output)
 
     def open(self, path):
         candidate = load_project(path)

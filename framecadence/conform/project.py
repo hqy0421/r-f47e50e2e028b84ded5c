@@ -144,3 +144,29 @@ def roll_cut(project, left_id, delta):
             shots = project.shots[:index] + (revised_left, revised_right) + project.shots[index + 2:]
             return validate(replace(project, shots=shots))
     raise ValueError("Select a shot with a following cut.")
+
+
+def split_shot(project, shot_id, offset, new_id=None):
+    """Split a shot at a program-frame offset without changing any source address.
+
+    The right half begins at the selected program frame and inherits the exact
+    source-in that frame already sampled, so both halves keep the original
+    sampling line. An offset of zero or past the shot is not a split.
+    """
+    for index, shot in enumerate(project.shots):
+        if shot.id == shot_id:
+            if type(offset) is not int or not 0 < offset < shot.length:
+                raise ValueError("Split on a frame inside the shot, not its first frame or its cut.")
+            if new_id is None:
+                new_id = f"{shot.id}-split"
+            candidate = new_id
+            suffix = 2
+            while any(item.id == candidate for item in project.shots):
+                candidate = f"{new_id}-{suffix}"
+                suffix += 1
+            left = replace(shot, length=offset)
+            right = replace(shot, id=candidate, length=shot.length - offset,
+                            start=shot.start + offset * step(project, shot))
+            shots = project.shots[:index] + (left, right) + project.shots[index + 1:]
+            return validate(replace(project, shots=shots))
+    raise ValueError(f"Unknown shot: {shot_id}")

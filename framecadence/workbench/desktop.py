@@ -155,6 +155,11 @@ class Workbench:
         roll_entry.bind("<Return>", self.apply_roll)
         self.roll_button = ttk.Button(roll, text="Roll", command=self.apply_roll)
         self.roll_button.pack(side="left")
+        split = ttk.Frame(cut_list)
+        split.pack(fill="x", pady=(4, 0))
+        self.split_button = ttk.Button(split, text="Split shot at program frame",
+                                       command=self.apply_split)
+        self.split_button.pack(side="left")
 
         notebooks = ttk.Notebook(workspace)
         notebooks.pack(side="left", fill="both", expand=True, padx=4)
@@ -249,6 +254,7 @@ class Workbench:
         self.cuts.see(selected)
         last = self.session.project.shots[-1].id
         self.roll_button.state(["disabled" if selected == last else "!disabled"])
+        self.split_button.state(["disabled" if self.session.sample.local == 0 else "!disabled"])
 
     def draw_strip(self):
         self.strip.delete("all")
@@ -358,6 +364,12 @@ class Workbench:
             self.session.roll(self.session.sample.shot_id, int(self.roll_delta.get()))
             self.refresh(sync_editors=True)
         self._perform(update, "Cut rolled. The later right-shot samples stay aligned.")
+
+    def apply_split(self):
+        def update():
+            self.session.split_at_cursor()
+            self.refresh(sync_editors=True)
+        self._perform(update, "Shot split. Both halves keep the original source addresses and scan rows.")
 
     def _allow_discard(self):
         return not self.session.dirty or messagebox.askyesno(
