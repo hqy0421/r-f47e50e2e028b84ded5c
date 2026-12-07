@@ -1,0 +1,52 @@
+{
+  "schema": "framecadence.project/1",
+  "title": "Gate edge check",
+  "fps": "25",
+  "reels": [
+    {
+      "id": "X",
+      "label": "Gate · tail field",
+      "fps": "24",
+      "frames": 3,
+      "palette": "amber",
+      "seed": 4,
+      "cadence": [
+        3
+      ],
+      "first": "bottom"
+    },
+    {
+      "id": "Y",
+      "label": "Walkway · 50 fps scan",
+      "fps": "50",
+      "frames": 10,
+      "palette": "lagoon",
+      "seed": 6,
+      "cadence": [],
+      "first": "top"
+    }
+  ],
+  "shots": [
+    {
+      "id": "near-tail",
+      "reel_id": "X",
+      "start": "8",
+      "length": 1,
+      "speed": "1"
+    },
+    {
+      "id": "walkway",
+      "reel_id": "Y",
+      "start": "0",
+      "length": 4,
+      "speed": "1"
+    },
+    {
+      "id": "far-tail",
+      "reel_id": "X",
+      "start": "7",
+      "length": 1,
+      "speed": "1"
+    }
+  ]
+}
